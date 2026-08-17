@@ -1,0 +1,427 @@
+# -*- coding: utf-8 -*-
+"""
+Global Brands Directory - Python launcher
+Ye script HTML+CSS+JS wale "Global Brands Directory" webpage ko
+apne folder me save karta hai, ek local server chalu karta hai,
+aur use apne aap browser me khol deta hai.
+
+Run karne ka tarika (Pydroid 3 me bhi chalega):
+    python3 run_directory.py
+"""
+
+import http.server
+import socketserver
+import webbrowser
+import threading
+import os
+
+PORT = 8000
+HTML_FILENAME = "directory.html"
+
+HTML_CONTENT = """<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Global Brands Directory — Phones · Computers · Cars</title>
+<style>
+  :root{
+    --bg:#0b1020; --bg2:#121a35; --card:#161f3d; --card2:#1c2750;
+    --txt:#e8ecf8; --muted:#98a3c4; --line:#26325c;
+    --a1:#4f8cff; --a2:#00d4b1; --a3:#ff7a59;
+    --radius:16px; --shadow:0 10px 30px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{
+    font-family:"Segoe UI",Roboto,"Noto Sans",system-ui,Arial,sans-serif;
+    background:radial-gradient(1200px 700px at 15% -10%,#1b2a5e 0%,transparent 60%),
+               radial-gradient(1000px 600px at 90% 0%,#0f3b45 0%,transparent 55%),
+               var(--bg);
+    color:var(--txt); min-height:100vh; line-height:1.55;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1120px;margin:0 auto;padding:24px 18px 60px}
+
+  /* ---------- WELCOME SCREEN ---------- */
+  .welcome{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}
+  .welcome h1{
+    font-size:clamp(44px,11vw,110px); font-weight:800; letter-spacing:-2px;
+    background:linear-gradient(90deg,var(--a1),var(--a2) 55%,var(--a3));
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    animation:pop .7s ease both;
+  }
+  .welcome p{color:var(--muted);margin-top:10px;font-size:clamp(14px,2.6vw,18px);animation:pop .7s .1s ease both}
+  @keyframes pop{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  .btn{
+    display:inline-flex;align-items:center;gap:10px;margin-top:34px;cursor:pointer;
+    padding:15px 46px;border:0;border-radius:999px;font-size:18px;font-weight:700;color:#04122b;
+    background:linear-gradient(90deg,var(--a2),var(--a1));
+    box-shadow:0 12px 28px rgba(79,140,255,.35);transition:transform .18s,box-shadow .18s;
+    font-family:inherit;
+  }
+  .btn:hover{transform:translateY(-3px);box-shadow:0 18px 36px rgba(79,140,255,.45)}
+  .btn:active{transform:translateY(0)}
+  .hint{margin-top:18px;font-size:13px;color:var(--muted)}
+  kbd{background:#222f57;border:1px solid var(--line);border-radius:6px;padding:2px 7px;font-size:12px}
+
+  /* ---------- MENU ---------- */
+  .head{text-align:center;margin:26px 0 30px}
+  .head h2{font-size:clamp(26px,5vw,40px);font-weight:800}
+  .head span{display:block;color:var(--muted);font-size:15px;margin-top:8px}
+  .cards{display:grid;gap:20px;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+  .card{
+    position:relative;display:block;padding:28px 24px;border-radius:var(--radius);
+    background:linear-gradient(160deg,var(--card),var(--card2));border:1px solid var(--line);
+    box-shadow:var(--shadow);cursor:pointer;overflow:hidden;
+    transition:transform .2s,border-color .2s;
+  }
+  .card:hover{transform:translateY(-6px);border-color:var(--a1)}
+  .card .num{
+    width:44px;height:44px;border-radius:12px;display:grid;place-items:center;
+    font-weight:800;font-size:20px;color:#04122b;background:linear-gradient(135deg,var(--a2),var(--a1));
+  }
+  .card .ico{font-size:40px;margin:16px 0 6px}
+  .card h3{font-size:21px;font-weight:750}
+  .card p{color:var(--muted);font-size:14px;margin-top:6px}
+  .card .count{
+    display:inline-block;margin-top:14px;font-size:12.5px;font-weight:700;color:var(--a2);
+    background:rgba(0,212,177,.1);border:1px solid rgba(0,212,177,.3);padding:5px 12px;border-radius:999px;
+  }
+  .card::after{content:"→";position:absolute;right:22px;bottom:18px;font-size:22px;color:var(--muted);transition:.2s}
+  .card:hover::after{color:var(--a2);transform:translateX(5px)}
+
+  /* ---------- LIST PAGE ---------- */
+  .topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px}
+  .back{
+    display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;cursor:pointer;
+    background:#1a2445;border:1px solid var(--line);color:var(--txt);font-size:14px;font-weight:600;font-family:inherit;
+  }
+  .back:hover{border-color:var(--a1);color:var(--a2)}
+  .title-row{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:10px 0 16px}
+  .title-row h2{font-size:clamp(22px,4.4vw,32px);font-weight:800}
+  .badge{font-size:13px;font-weight:700;color:var(--a1);background:rgba(79,140,255,.12);
+         border:1px solid rgba(79,140,255,.3);padding:4px 12px;border-radius:999px}
+  .tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:22px}
+  .search{
+    flex:1 1 260px;display:flex;align-items:center;gap:10px;background:#141d3b;
+    border:1px solid var(--line);border-radius:12px;padding:12px 16px;
+  }
+  .search input{flex:1;background:none;border:0;outline:none;color:var(--txt);font-size:15px;font-family:inherit}
+  .search input::placeholder{color:#6f7ca3}
+  .seg{display:flex;background:#141d3b;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .seg button{
+    background:none;border:0;color:var(--muted);padding:12px 16px;font-size:13.5px;font-weight:650;
+    cursor:pointer;font-family:inherit;
+  }
+  .seg button.on{background:linear-gradient(135deg,var(--a1),var(--a2));color:#04122b}
+  .section{margin-bottom:26px}
+  .section h4{
+    font-size:14px;text-transform:uppercase;letter-spacing:1.4px;color:var(--a2);
+    padding-bottom:8px;border-bottom:1px solid var(--line);margin-bottom:14px;
+    display:flex;justify-content:space-between;align-items:center;
+  }
+  .section h4 em{font-style:normal;color:var(--muted);font-size:12px;letter-spacing:0}
+  .chips{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+  .chip{
+    background:#161f3d;border:1px solid var(--line);border-radius:11px;padding:11px 14px;font-size:14.5px;
+    transition:.15s;
+  }
+  .chip:hover{background:#1e2a52;border-color:var(--a1);transform:translateY(-2px)}
+  .chip small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+  .empty{text-align:center;padding:60px 20px;color:var(--muted)}
+  .empty b{display:block;font-size:20px;color:var(--txt);margin-bottom:8px}
+  .foot{text-align:center;color:#66739b;font-size:12.5px;margin-top:40px;border-top:1px solid var(--line);padding-top:18px}
+  mark{background:rgba(255,122,89,.28);color:#fff;border-radius:3px;padding:0 2px}
+  @media(max-width:520px){.chips{grid-template-columns:1fr 1fr}.chip{font-size:13.5px;padding:10px}}
+</style>
+</head>
+<body>
+<div id="app" aria-live="polite"></div>
+
+<script>
+"use strict";
+
+const DATA = {
+  phones: {
+    no: 1, icon: "📱", title: "Phone Manufacturing Companies",
+    sub: "Mobile phone banane wali companies & brands (country-wise)",
+    groups: [
+      { country: "United States", items:["Apple","Google (Pixel)","Motorola Mobility","Amazon (Fire Phone)","Essential Products","Palm","Razer","Purism (Librem)","Light Phone","Sonim Technologies","BLU Products","Plum Mobile","verykool","Sky Devices","HP (Palm/Elite x3)","Dell (Venue)","Firefly Mobile"] },
+      { country: "South Korea", items:["Samsung Electronics","LG Electronics","Pantech","KT Tech","Curitel","Ssangyong Information"] },
+      { country: "China", items:["Xiaomi","Redmi","POCO","Huawei","HONOR","OPPO","vivo","iQOO","OnePlus","realme","ZTE","nubia","RedMagic","Meizu","Lenovo","TCL","Alcatel","Transsion Holdings","TECNO","Infinix","itel","Gionee","Coolpad","LeEco (LeTV)","Smartisan","360 Mobile","Hisense","Konka","Haier","Changhong","Doogee","Blackview","Ulefone","OUKITEL","Cubot","UMIDIGI","Elephone","Leagoo","Vernee","AGM Mobile","Unihertz","Black Shark","Duoqin (Qin)","Xingji Meizu","Cat S (Bullitt ODM)","Vsun","Bluboo","Homtom"] },
+      { country: "Japan", items:["Sony","Sharp","Kyocera","Panasonic","Fujitsu (arrows)","FCNT","Casio","Toshiba","NEC","Rakuten Mobile","BALMUDA","Freetel","Mitsubishi Electric","Sanyo"] },
+      { country: "Taiwan", items:["HTC","ASUS (ZenFone / ROG Phone)","Acer","Foxconn (Hon Hai)","InFocus","BenQ","Gigabyte (GSmart)"] },
+      { country: "India", items:["Lava International","Micromax","Karbonn Mobiles","Intex Technologies","Jio (JioPhone)","XOLO","Spice Mobility","Videocon","Celkon","iBall","Onida","Salora","Zen Mobile","HOTLINE / Detel"] },
+      { country: "Europe", items:["HMD Global / Nokia (Finland)","Jolla (Finland)","Bittium (Finland)","Fairphone (Netherlands)","Philips (Netherlands)","Wiko (France)","Archos (France)","Crosscall (France)","Energizer / Avenir (France)","Alcatel (France, origin)","Sagem (France)","Gigaset (Germany)","SHIFT (Germany)","Volla Phone (Germany)","Siemens Mobile (Germany)","emporia (Austria)","Punkt (Switzerland)","Vertu (UK)","Bullitt Group / CAT (UK)","Nothing (UK)","Sendo (UK)","Mudita (Poland)","myPhone (Poland)","Krüger&Matz (Poland)","Prestigio (Cyprus)","Allview (Romania)","Evolveo (Czechia)","Aligator (Czechia)","Doro (Sweden)","Ericsson (Sweden, historic)","Sonim EU","Nokia Mobile Phones (historic)"] },
+      { country: "Rest of the World", items:["BlackBerry (Canada)","Sirin Labs (Israel)","VinSmart / Vsmart (Vietnam)","Bkav (Bphone, Vietnam)","Masstel (Vietnam)","Symphony (Bangladesh)","Walton (Bangladesh)","Maximus (Bangladesh)","QMobile (Pakistan)","Rivo (Pakistan)","Voice Mobile (Pakistan)","Positivo (Brazil)","Multilaser (Brazil)","Blu Vivo LatAm","Vestel (Turkey)","Casper (Turkey)","General Mobile (Turkey)","Reeder (Turkey)","Iran Kish / GLX (Iran)","Mara Phones (Rwanda)","Mi-Fone (South Africa)","Mobicel (South Africa)","Aspera (Australia)","Telstra (Australia)","Kogan (Australia)"] }
+    ]
+  },
+
+  computers: {
+    no: 2, icon: "💻", title: "Laptop & PC Manufacturing Companies",
+    sub: "Laptop, desktop, workstation aur mini-PC banane wali companies",
+    groups: [
+      { country: "United States", items:["Apple","Dell Technologies","Alienware","HP Inc.","HPE","Microsoft (Surface)","Google (Chromebook / Pixelbook)","Framework","System76","Razer","Intel (NUC)","IBM","Supermicro","Oracle (Sun Microsystems)","Cray","Origin PC","Falcon Northwest","MAINGEAR","Digital Storm","iBUYPOWER","CyberPowerPC","Puget Systems","Velocity Micro","Xidax","NZXT","Corsair","EVGA","Skytech Gaming","Polywell","Sager Notebook","Gateway (brand)","Compaq (historic)","eMachines (historic)","Zenith Data Systems (historic)","Everex (historic)","Commodore (historic)","Atari (historic)","Tandy / RadioShack (historic)"] },
+      { country: "Taiwan", items:["ASUS","ROG (Republic of Gamers)","Acer","MSI (Micro-Star International)","GIGABYTE","AORUS","Clevo","ASRock","BIOSTAR","Shuttle Inc.","ECS (Elitegroup)","Getac","Durabook (Twinhead)","Foxconn","Quanta Computer","Compal Electronics","Wistron","Pegatron","Inventec","Advantech","Zotac (HK/TW)","Packard Bell (brand, Acer)"] },
+      { country: "China", items:["Lenovo","ThinkPad","Huawei (MateBook)","HONOR (MagicBook)","Xiaomi (RedmiBook)","Chuwi","Teclast","Jumper","Hasee (Shenzhou)","Haier","TCL","Founder (Fangzheng)","Great Wall Computer","Tsinghua Tongfang","Tongfang (ODM)","Loongson / Lemote","MECHREVO","Machenike","Thunderobot","Colorful","Beelink","Minisforum","GEEKOM","ACEMAGIC","TRIGKEY","Inspur","Sugon"] },
+      { country: "Japan", items:["Dynabook (ex-Toshiba)","Fujitsu","NEC","Panasonic (Toughbook / Let's Note)","VAIO Corporation","Sony","Sharp","Mouse Computer","iiyama PC","Epson Direct","FRONTIER","Thirdwave (raytrek / GALLERIA)","Unitcom","ONKYO PC","SOTEC","Hitachi","Casio"] },
+      { country: "South Korea", items:["Samsung Electronics","LG Electronics","TG Sambo","Hansung Computer","Hardkernel (ODROID)"] },
+      { country: "Europe", items:["MEDION (Germany)","Schenker / XMG (Germany)","TUXEDO Computers (Germany)","Wortmann TERRA (Germany)","CAPTIVA (Germany)","Hyrican (Germany)","ONE (Germany)","TrekStor (Germany)","Odys (Germany)","Fujitsu Technology Solutions (Germany)","Siemens Nixdorf (Germany, historic)","Slimbook (Spain)","Vant (Spain)","BQ (Spain)","Star Labs (UK)","Entroware (UK)","PC Specialist (UK)","Chillblast (UK)","Scan 3XS (UK)","Novatech (UK)","Raspberry Pi (UK)","Acorn Computers (UK, historic)","Amstrad (UK, historic)","Sinclair Research (UK, historic)","Olivetti (Italy)","Thomson Computing (France)","LDLC (France)","Archos (France)","Unowhy / SQOOL (France)","Groupe Bull (France)","Krüger&Matz (Poland)","NTT System (Poland)","Umax (Czechia)","Prestigio (Cyprus)","Nokia (licensed laptops, Finland)"] },
+      { country: "India", items:["HCL Infosystems","Wipro Infotech","Zenith Computers","Micromax","iBall","RDP Workstations","Coconics","Primebook","Ultimus","Zebronics","Lava International","Chirag Computers","Sahasra Electronics","VVDN Technologies","Karbonn"] },
+      { country: "Rest of the World", items:["Positivo Tecnologia (Brazil)","Multilaser (Brazil)","Compaq Brasil","Vestel (Turkey)","Casper (Turkey)","Monster Notebook (Turkey)","Exper (Turkey)","Nexstgo / AVITA (Hong Kong)","Pine64 (Hong Kong)","VIA Technologies (Taiwan/HK)","Kogan (Australia)","VinFast? — n/a","Mecer / Proline (South Africa)","Solidigm? — n/a"] }
+    ]
+  },
+
+  cars: {
+    no: 3, icon: "🚗", title: "Car Manufacturing Companies",
+    sub: "Duniya bhar ki car / automobile banane wali companies (country-wise)",
+    groups: [
+      { country: "Japan", items:["Toyota","Lexus","Daihatsu","Hino Motors","Honda","Acura","Nissan","Infiniti","Datsun","Mazda","Subaru","Mitsubishi Motors","Suzuki","Isuzu","Mitsuoka","Lotus? — n/a","Autobacs ASL","Tommykaira","Aspark","Yamaha Motor (concepts)","Nissan Diesel / UD Trucks","Mitsubishi Fuso"] },
+      { country: "South Korea", items:["Hyundai","Kia","Genesis","KG Mobility (SsangYong)","Renault Korea","GM Korea","Daewoo (historic)","Asia Motors (historic)","Edison Motors","Hyundai Ioniq"] },
+      { country: "China", items:["BYD","Denza","Yangwang","Fangchengbao","Geely","Zeekr","Lynk & Co","Geometry","Chery","EXEED","OMODA","JAECOO","iCAR","Great Wall Motor","Haval","WEY","ORA","TANK","SAIC Motor","Roewe","MG","Maxus / LDV","Wuling","Baojun","IM Motors","Rising Auto","Changan","Deepal","Avatr","Nevo","Kaicene","Dongfeng Motor","Voyah","Aeolus","Forthing","FAW Group","Hongqi","Bestune","Jiefang","GAC Group","Trumpchi","AION","Hyptec","BAIC Group","ARCFOX","Beijing Off-Road","JAC Motors","Brilliance Auto","Jetour","NIO","XPeng","Li Auto","Leapmotor","NETA (Hozon)","Xiaomi Auto","AITO / SERES","Luxeed","Maextro","Jiyue","HiPhi (Human Horizons)","Aiways","WM Motor","Qoros","Zotye","Lifan","Haima","Landwind","JMC (Jiangling)","Foton","Sinotruk","Yutong","King Long","Higer","Golden Dragon","Soueast","Dayun","Shineray","Kaiyi","Skywell","Enovate","Byton","Singulato","SITECH","Bordrin","Traum (Zotye)","Changhe","Hanteng","Yudo","Weichai"] },
+      { country: "India", items:["Tata Motors","Mahindra & Mahindra","Maruti Suzuki","Hindustan Motors","Premier Ltd","Force Motors","Ashok Leyland","Eicher Motors","Bajaj Auto","Ola Electric","Pravaig Dynamics","Vazirani Automotive","DC Design","ICML","Kerala Automobiles","SML Isuzu","Volvo Eicher (VECV)","JBM Auto","PMI Electro","Switch Mobility","Tata Passenger Electric Mobility"] },
+      { country: "United States", items:["Ford","Lincoln","General Motors","Chevrolet","GMC","Cadillac","Buick","Stellantis North America","Jeep","Ram Trucks","Dodge","Chrysler","Tesla","Rivian","Lucid Motors","Fisker","Karma Automotive","Bollinger Motors","Canoo","Faraday Future","Aptera Motors","Czinger","Hennessey","SSC North America","Saleen","Panoz","Mosler","Vector Motors","Rezvani","Local Motors","Workhorse","Nikola","Lordstown Motors","VLF Automotive","Equus Automotive","Falcon Motorsports","Trion Supercars","Studebaker (historic)","Packard (historic)","AMC (historic)","DeLorean","Hummer","Saturn (historic)","Pontiac (historic)","Oldsmobile (historic)","Mercury (historic)","Plymouth (historic)","Tucker (historic)","Duesenberg (historic)","Shelby American","Roush Performance","Callaway Cars","Polaris (Slingshot)"] },
+      { country: "Germany", items:["Volkswagen Group","Volkswagen","Audi","Porsche","Bentley? (UK-based, VW)","Bugatti Rimac","Mercedes-Benz Group","Mercedes-AMG","Mercedes-Maybach","smart","BMW Group","MINI","Rolls-Royce Motor Cars","Opel","Alpina","BRABUS","RUF Automobile","Wiesmann","Apollo Automobil (Gumpert)","Artega","Isdera","Borgward","Melkus","MAN Truck & Bus","Daimler Truck","e.GO Mobile","Sono Motors","Next.e.GO","StreetScooter","Trabant (historic)","Wartburg (historic)","NSU (historic)","Auto Union / DKW (historic)","Horch (historic)","Maybach (historic)","Glas (historic)","Karmann","Bitter Cars"] },
+      { country: "United Kingdom", items:["Jaguar","Land Rover / Range Rover","Bentley Motors","Rolls-Royce (Goodwood)","Aston Martin","McLaren Automotive","Lotus Cars","Mini (Oxford)","MG Motor UK","Vauxhall","Morgan Motor Company","Caterham Cars","Ariel Motor Company","Noble Automotive","TVR","Radical Sportscars","Ginetta","BAC (Briggs Automotive)","Ultima Sports","David Brown Automotive","Lister Motor Company","Bristol Cars","Westfield Sportscars","Ascari Cars","Zenos Cars","Elemental Motor","Arrival","Riversimple","London EV Company (LEVC)","Alexander Dennis","JCB (industrial)","Rover (historic)","Austin (historic)","Morris (historic)","Triumph (historic)","Hillman (historic)","Jensen Motors","AC Cars","Marcos Engineering","Naylor","Sunbeam (historic)"] },
+      { country: "Italy", items:["Ferrari","Lamborghini","Maserati","Alfa Romeo","Fiat","Abarth","Lancia","Iveco","Pagani Automobili","De Tomaso","Italdesign Giugiaro","Pininfarina (Automobili Pininfarina)","Bertone","Zagato","Touring Superleggera","Dallara","Automobili Estrema","Energica? (moto)","Piaggio (Ape/Porter)","ATS Automobili","Mazzanti Automobili","Puritalia","DR Automobiles","Icona Design","Tazzari EV","Casalini","Bizzarrini","Autobianchi (historic)","Innocenti (historic)","Isotta Fraschini","Osca (historic)","Cisitalia (historic)"] },
+      { country: "France", items:["Renault Group","Renault","Alpine","Dacia (Renault)","Mobilize","Stellantis (FR/NL/IT)","Peugeot","Citroën","DS Automobiles","Bugatti (Molsheim)","Ligier","Aixam","Microcar","Venturi Automobiles","PGO Automobiles","Hommell","De la Chapelle","Delage","Exagon Motors","Bolloré Bluecar","Panhard","Facel Vega (historic)","Simca (historic)","Talbot (historic)","Delahaye (historic)","Matra (historic)","Hotchkiss (historic)","Salmson (historic)"] },
+      { country: "Spain & Portugal", items:["SEAT (Spain)","CUPRA (Spain)","Hispano-Suiza (Spain)","GTA Spano (Spain)","Tramontana (Spain)","Silence (Spain)","Liux (Spain)","Irizar (Spain)","Santana Motor (Spain, historic)","Pegaso (Spain, historic)","UMM (Portugal)","Bravia (Portugal)","Vinfast? — n/a"] },
+      { country: "Sweden, Norway & Denmark", items:["Volvo Cars","Polestar","Koenigsegg","Scania","Volvo Trucks","Saab Automobile (historic)","NEVS","Uniti","Caresto","Zenvo (Denmark)","Hydrogen Vehicle Systems","Buddy Electric (Norway)","Think Global (Norway)"] },
+      { country: "Netherlands & Belgium", items:["Spyker Cars","DAF Trucks","Donkervoort","Lightyear","VDL Groep","Vandenbrink Design","Burton Car Company","Gillet (Belgium)","Van Hool (Belgium)","Minerva (Belgium, historic)","Imperia (Belgium)"] },
+      { country: "Czechia, Poland, Romania & Balkans", items:["Škoda Auto (Czechia)","Tatra (Czechia)","Praga (Czechia)","Kaipan (Czechia)","Avia (Czechia)","MTX (Czechia)","FSO (Poland)","Polski Fiat (Poland)","Izera (Poland)","Arrinera (Poland)","Solaris Bus (Poland)","Ursus (Poland)","Dacia (Romania)","ARO (Romania)","Roman (Romania)","Zastava (Serbia)","TAM (Slovenia)","Rimac Automobili (Croatia)","DOK-ING (Croatia)","Cvijanović? — n/a","Namco (Greece)","Korres Project (Greece)"] },
+      { country: "Russia, Ukraine & CIS", items:["AvtoVAZ / Lada","GAZ Group","UAZ","KAMAZ","Aurus Motors","Moskvitch","ZIL (historic)","Marussia Motors","Yo-Auto","TagAZ","Sollers","Ural","Bogdan (Ukraine)","ZAZ (Ukraine)","KrAZ (Ukraine)","Etalon (Ukraine)","Agromash","BelAZ (Belarus)","MAZ (Belarus)","Unison (Belarus)","SaryarkaAvtoProm (Kazakhstan)","Hyundai Trans Kazakhstan"] },
+      { country: "Turkey & Middle East", items:["TOGG (Turkey)","Tofaş (Turkey)","Otokar (Turkey)","BMC (Turkey)","TEMSA (Turkey)","Karsan (Turkey)","Anadol (Turkey, historic)","Etox (Turkey)","Iran Khodro (Iran)","SAIPA (Iran)","Bahman Group (Iran)","Kerman Motor (Iran)","Pars Khodro (Iran)","Zamyad (Iran)","W Motors (UAE/Lebanon)","Devel Sixteen (UAE)","Zarooq Motors (UAE)","Jannarelly (UAE)","Ceer (Saudi Arabia)","Lucid Saudi (AMP-2)","Nasr / El Nasr (Egypt)","Bavarian Auto (Egypt)","Ghabbour Auto (Egypt)","GHM (Israel)","Autocars Co. (Israel, historic)"] },
+      { country: "Southeast Asia & Oceania", items:["Proton (Malaysia)","Perodua (Malaysia)","Bufori (Malaysia)","Naza (Malaysia)","Inokom (Malaysia)","VinFast (Vietnam)","THACO / Truong Hai (Vietnam)","TMT Motors (Vietnam)","Esemka (Indonesia)","Pindad (Indonesia)","Toyota Astra (Indonesia)","Thai Rung Union Car (Thailand)","Energy Absolute / MINE (Thailand)","Sakun C (Thailand)","Francisco Motors (Philippines)","Sarao Motors (Philippines)","Holden (Australia)","Ford Australia","Holden Special Vehicles (HSV)","Walkinshaw","Brabham Automotive (Australia)","Elfin Sports Cars (Australia)","Tomcar Australia","Bolwell (Australia)","ACE-EV (Australia)","Hulme Supercars (New Zealand)","Rodin Cars (New Zealand)","Almac (New Zealand)"] },
+      { country: "Africa", items:["Kantanka (Ghana)","Innoson Vehicle Manufacturing (Nigeria)","Nord Automobiles (Nigeria)","Mobius Motors (Kenya)","Wallyscar (Tunisia)","Laraki (Morocco)","Neo Motors (Morocco)","Somaca (Morocco)","Kiira Motors (Uganda)","Birkin Cars (South Africa)","Perana Performance (South Africa)","Optimal Energy Joule (South Africa)","Hi-Tech Automotive (South Africa)","Ashok Leyland Africa","Volkswagen South Africa","Toyota South Africa Motors"] },
+      { country: "Latin America", items:["Troller (Brazil)","Agrale (Brazil)","Marcopolo (Brazil)","Randon (Brazil)","Puma (Brazil)","TAC Motors (Brazil)","Gurgel (Brazil, historic)","Lobini (Brazil)","Chamonix (Brazil)","Obvio! (Brazil)","IKA (Argentina, historic)","Zanella (Argentina)","Crespi (Argentina)","Materfer (Argentina)","VUHL (Mexico)","Mastretta (Mexico)","Zacua (Mexico)","Inferno Automobili (Mexico)","DINA (Mexico)","Ramirez (Mexico)","Cinascar (Venezuela)","Nissan Mexicana","Kaufmann (Chile)"] },
+      { country: "Canada & Others", items:["Bombardier Recreational (Canada)","Magna International (Canada)","ElectraMeccanica (Canada)","Project Arrow (Canada)","Felino Corse (Canada)","HTT Automobile (Canada)","Campagna Motors (Canada)","Conquest Vehicles (Canada)","Micro Mobility / Microlino (Switzerland)","Rinspeed (Switzerland)","Sbarro (Switzerland)","Monteverdi (Switzerland)","Piëch Automotive (Switzerland)","Morand Cars (Switzerland)","KTM (Austria)","Magna Steyr (Austria)","Steyr-Puch (Austria)","Sisu Auto (Finland)","Valmet Automotive (Finland)","Toroidion (Finland)","Electric Raceabout (Finland)"] }
+    ]
+  }
+};
+
+const app = document.getElementById("app");
+const KEYS = Object.keys(DATA);
+const esc  = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const total = k => DATA[k].groups.reduce((n, g) => n + g.items.length, 0);
+const state = { q: "", mode: "country" };
+
+function highlight(text, q) {
+  const safe = esc(text);
+  if (!q) return safe;
+  const rx = new RegExp("(" + q.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\$&") + ")", "gi");
+  return safe.replace(rx, "<mark>$1</mark>");
+}
+
+function viewWelcome() {
+  return `
+  <section class="welcome">
+    <h1>Welcome</h1>
+    <p>Duniya ki Phone, Laptop/PC aur Car banane wali companies ki directory</p>
+    <button class="btn" id="enterBtn">Enter <span aria-hidden="true">→</span></button>
+    <p class="hint">Ya <kbd>Enter</kbd> key dabaiye</p>
+  </section>`;
+}
+
+function viewMenu() {
+  const cards = KEYS.map(k => {
+    const c = DATA[k];
+    return `
+      <div class="card" role="button" tabindex="0" data-go="${k}" aria-label="${esc(c.title)}">
+        <div class="num">${c.no}</div>
+        <div class="ico" aria-hidden="true">${c.icon}</div>
+        <h3>${esc(c.title)}</h3>
+        <p>${esc(c.sub)}</p>
+        <span class="count">${total(k)}+ companies</span>
+      </div>`;
+  }).join("");
+
+  return `
+  <div class="wrap">
+    <div class="head">
+      <h2>Choose an Option</h2>
+      <span>Neeche 1, 2 ya 3 par click kijiye — ya keyboard se <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> dabaiye</span>
+    </div>
+    <div class="cards">${cards}</div>
+    <p class="foot">Tip: <kbd>Esc</kbd> dabakar Welcome page par wapas jaayein.</p>
+  </div>`;
+}
+
+function viewList(key) {
+  const cat = DATA[key];
+  return `
+  <div class="wrap">
+    <div class="topbar">
+      <button class="back" data-go="menu">← Back to Options</button>
+    </div>
+    <div class="title-row">
+      <h2>${cat.icon} ${esc(cat.title)}</h2>
+      <span class="badge">Option ${cat.no}</span>
+    </div>
+    <div class="tools">
+      <div class="search">
+        <span aria-hidden="true">🔍</span>
+        <input id="q" type="search" placeholder="Company ya country search karein..." autocomplete="off" value="${esc(state.q)}">
+      </div>
+      <div class="seg" role="group" aria-label="Sort">
+        <button data-mode="country" class="${state.mode === "country" ? "on" : ""}">Country-wise</button>
+        <button data-mode="az" class="${state.mode === "az" ? "on" : ""}">A – Z</button>
+      </div>
+    </div>
+    <div id="results"></div>
+    <p class="foot">Data list educational purpose ke liye hai — naye brands DATA object me add kiye ja sakte hain.</p>
+  </div>`;
+}
+
+function renderResults(key) {
+  const box = document.getElementById("results");
+  if (!box) return;
+  const q = state.q.trim().toLowerCase();
+  const cat = DATA[key];
+  let html = "", shown = 0;
+
+  if (state.mode === "country") {
+    cat.groups.forEach(g => {
+      const hit = g.items.filter(n =>
+        !q || n.toLowerCase().includes(q) || g.country.toLowerCase().includes(q));
+      if (!hit.length) return;
+      shown += hit.length;
+      html += `<div class="section">
+          <h4>${esc(g.country)} <em>${hit.length} companies</em></h4>
+          <div class="chips">${hit.map(n => `<div class="chip">${highlight(n, q)}</div>`).join("")}</div>
+        </div>`;
+    });
+  } else {
+    const flat = [];
+    cat.groups.forEach(g => g.items.forEach(n => {
+      if (!q || n.toLowerCase().includes(q) || g.country.toLowerCase().includes(q))
+        flat.push({ n, c: g.country });
+    }));
+    flat.sort((a, b) => a.n.localeCompare(b.n, "en", { sensitivity: "base" }));
+    shown = flat.length;
+    const buckets = new Map();
+    flat.forEach(o => {
+      const ch = o.n[0].toUpperCase();
+      const k = /[A-Z]/.test(ch) ? ch : "#";
+      if (!buckets.has(k)) buckets.set(k, []);
+      buckets.get(k).push(o);
+    });
+    [...buckets.keys()].sort().forEach(letter => {
+      const arr = buckets.get(letter);
+      html += `<div class="section">
+          <h4>${letter} <em>${arr.length} companies</em></h4>
+          <div class="chips">${arr.map(o =>
+            `<div class="chip">${highlight(o.n, q)}<small>${esc(o.c)}</small></div>`).join("")}</div>
+        </div>`;
+    });
+  }
+
+  box.innerHTML = html || `<div class="empty"><b>Koi result nahi mila 😕</b>
+      "${esc(state.q)}" se milti koi company is list me nahi hai. Spelling check karein.</div>`;
+
+  const badge = document.querySelector(".badge");
+  if (badge) badge.textContent = `${shown} / ${total(key)} companies`;
+}
+
+function currentRoute() {
+  const h = location.hash.replace(/^#\\/?/, "");
+  if (h === "menu") return { name: "menu" };
+  if (KEYS.includes(h)) return { name: "list", key: h };
+  return { name: "welcome" };
+}
+
+function render() {
+  const r = currentRoute();
+  if (r.name === "welcome") {
+    app.innerHTML = viewWelcome();
+    document.getElementById("enterBtn").addEventListener("click", () => go("menu"));
+  } else if (r.name === "menu") {
+    app.innerHTML = viewMenu();
+  } else {
+    app.innerHTML = viewList(r.key);
+    renderResults(r.key);
+    const input = document.getElementById("q");
+    input.addEventListener("input", e => { state.q = e.target.value; renderResults(r.key); });
+    document.querySelectorAll(".seg button").forEach(b =>
+      b.addEventListener("click", () => {
+        state.mode = b.dataset.mode;
+        document.querySelectorAll(".seg button").forEach(x => x.classList.toggle("on", x === b));
+        renderResults(r.key);
+      }));
+  }
+  window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
+  document.title = r.name === "list"
+      ? DATA[r.key].title + " | Global Brands Directory"
+      : "Global Brands Directory";
+}
+
+function go(where) {
+  if (where !== "menu") { state.q = ""; }
+  location.hash = "#/" + (where === "welcome" ? "" : where);
+}
+
+document.addEventListener("click", e => {
+  const el = e.target.closest("[data-go]");
+  if (el) go(el.dataset.go);
+});
+document.addEventListener("keydown", e => {
+  const r = currentRoute();
+  if (e.key === "Enter") {
+    if (r.name === "welcome") { go("menu"); return; }
+    const el = document.activeElement;
+    if (el && el.dataset && el.dataset.go) go(el.dataset.go);
+  }
+  if (e.key === "Escape") { go(r.name === "list" ? "menu" : "welcome"); }
+  if (r.name === "menu" && ["1", "2", "3"].includes(e.key)) go(KEYS[+e.key - 1]);
+});
+
+window.addEventListener("hashchange", render);
+render();
+</script>
+</body>
+</html>
+"""
+
+def save_html():
+    folder = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(folder, HTML_FILENAME)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(HTML_CONTENT)
+    return folder, path
+
+def find_free_port(start_port):
+    port = start_port
+    while port < start_port + 50:
+        try:
+            with socketserver.TCPServer(("", port), http.server.SimpleHTTPRequestHandler):
+                pass
+            return port
+        except OSError:
+            port += 1
+    return start_port
+
+def main():
+    folder, path = save_html()
+    os.chdir(folder)
+
+    global PORT
+    PORT = find_free_port(PORT)
+
+    handler = http.server.SimpleHTTPRequestHandler
+    httpd = socketserver.TCPServer(("", PORT), handler)
+
+    url = "http://localhost:{}/{}".format(PORT, HTML_FILENAME)
+    print("Server chalu ho gaya hai:", url)
+    print("Browser me khud khulega... agar na khule to upar wala link copy karke browser me paste kar dijiye.")
+    print("Band karne ke liye Ctrl+C dabaiye.")
+
+    threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\nServer band kar diya gaya.")
+        httpd.shutdown()
+
+if __name__ == "__main__":
+    main()
